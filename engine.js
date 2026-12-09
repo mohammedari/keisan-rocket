@@ -1,6 +1,6 @@
 (function(root){
  const pools={1:[],2:[],3:[],4:[],5:[]};
- for(let a=0;a<=99;a++)for(let b=0;b<=99;b++){
+ for(let a=1;a<=99;a++)for(let b=0;b<=99;b++){
   if(a<=9&&b<=9)pools[1].push({a,b,op:'+',answer:a+b});
   if(a>=b&&b<=9&&a-b<=9)pools[2].push({a,b,op:'−',answer:a-b});
   if(a+b<=99){const carry=a%10+b%10>=10;pools[carry?4:3].push({a,b,op:'+',answer:a+b});if(carry)pools[5].push({a,b,op:'+',answer:a+b});}
