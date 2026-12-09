@@ -6,7 +6,12 @@ let musicTimer = null, musicBus = null, musicVoices = new Set(), musicBeat = 0, 
 const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
-  if (Array.isArray(saved)) records = saved.filter(r => r && [1,2,3].includes(r.level) && Number.isFinite(r.score) && Number.isFinite(r.duration) && Number.isFinite(r.count) && Number.isFinite(r.date)).slice(0,100);
+  if (Array.isArray(saved)) {
+    records = saved.filter(r => r && (r.levelVersion === 2 ? [1,2,3,4,5] : [1,2,3]).includes(r.level) && Number.isFinite(r.score) && Number.isFinite(r.duration) && Number.isFinite(r.count) && Number.isFinite(r.date)).slice(0,100);
+    const needsMigration = records.some(r => r.levelVersion !== 2);
+    records = records.map(r => r.levelVersion === 2 ? r : {...r,level:r.level+2,levelVersion:2});
+    if (needsMigration) { try { localStorage.setItem(storageKey,JSON.stringify(records)); } catch {} }
+  }
 } catch {}
 function show(id) {
   ['home','play','launch'].forEach(x => $(x).hidden = x !== id);
@@ -179,7 +184,7 @@ function submit() {
 function finish() {
   clearInterval(tick);
   const flight = math.flight(state.score,state.count);
-  const r = {date:Date.now(),level:state.level,count:state.count,duration:state.duration,score:Math.round(state.score),best:state.best,errors:state.errors,fuel:state.fuel,height:Math.round(flight.height*1000)/1000};
+  const r = {date:Date.now(),levelVersion:2,level:state.level,count:state.count,duration:state.duration,score:Math.round(state.score),best:state.best,errors:state.errors,fuel:state.fuel,height:Math.round(flight.height*1000)/1000};
   records.unshift(r); records = records.slice(0,100);
   try { localStorage.setItem(storageKey,JSON.stringify(records)); $('save-status').textContent = '✓ このブラウザーに きろくを ほぞんしたよ'; }
   catch { $('save-status').textContent = 'きろくを保存できませんでした。ブラウザーの保存設定を確認してください。'; }
