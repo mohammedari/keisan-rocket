@@ -2,13 +2,15 @@ const $ = id => document.getElementById(id);
 const math = window.RocketMath, storageKey = 'keisan-rocket-records-v1';
 let level = 1, state = null, input = '', locked = false, sound = true, audio = null;
 let tick = null, advance = null, frame = null, flightStart = 0, flightPhase = -1, records = [];
+let musicTimer = null, musicBus = null, musicVoices = new Set(), musicBeat = 0, musicNext = 0, activeFlight = null;
 const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
   if (Array.isArray(saved)) records = saved.filter(r => r && [1,2,3].includes(r.level) && Number.isFinite(r.score) && Number.isFinite(r.duration) && Number.isFinite(r.count) && Number.isFinite(r.date)).slice(0,100);
 } catch {}
 function show(id) {
-  ['home','play','launch','result'].forEach(x => $(x).hidden = x !== id);
+  ['home','play','launch'].forEach(x => $(x).hidden = x !== id);
+  document.body.dataset.screen = id;
   $('footer').hidden = id === 'play' || id === 'launch';
   window.scrollTo(0,0);
 }
@@ -27,13 +29,14 @@ function audioReady() {
     return audio;
   } catch { return null; }
 }
-function note(ctx,frequency,delay,duration,volume,type='triangle') {
+function note(ctx,frequency,delay,duration,volume,type='triangle',output=ctx.destination) {
   const osc = ctx.createOscillator(), gain = ctx.createGain(), t = ctx.currentTime + delay;
   osc.type = type; osc.frequency.setValueAtTime(frequency,t);
   gain.gain.setValueAtTime(0,t);
   gain.gain.linearRampToValueAtTime(volume,t+.015);
   gain.gain.exponentialRampToValueAtTime(.001,t+duration);
-  osc.connect(gain); gain.connect(ctx.destination); osc.start(t); osc.stop(t+duration+.02);
+  osc.connect(gain); gain.connect(output); osc.start(t); osc.stop(t+duration+.02);
+  return osc;
 }
 function tone(kind='correct') {
   const ctx = audioReady(); if (!ctx) return;
@@ -51,10 +54,41 @@ function tone(kind='correct') {
   });
   if (n >= 3) [523,659,784].forEach(f => note(ctx,f,.38,.45,.075,'triangle'));
 }
+// An original, looping chiptune: melody, bass, chords and a soft kick.
+function stopMusic() {
+  clearInterval(musicTimer); musicTimer = null;
+  if (musicBus) { musicBus.disconnect(); musicBus = null; }
+  musicVoices.forEach(voice => { try { voice.stop(); } catch {} }); musicVoices.clear();
+}
+function startMusic() {
+  stopMusic(); const ctx = audioReady(); if (!ctx) return;
+  musicBus = ctx.createGain(); musicBus.gain.value = .52; musicBus.connect(ctx.destination);
+  musicBeat = 0; musicNext = ctx.currentTime + .04;
+  const melody = [72,76,79,84,79,76,74,79,71,74,79,83,79,74,72,76,69,72,76,81,76,72,74,77,67,71,74,79,83,79,76,79];
+  function schedule() {
+    if (!musicBus || !sound) return;
+    while (musicNext < ctx.currentTime + .35) {
+      const i = musicBeat % 32, delay = Math.max(0,musicNext-ctx.currentTime);
+      const chord = Math.floor(i/8), root = [48,47,45,43][chord];
+      const add = (midi,duration,volume,type) => {
+        const voice = note(ctx,440*2**((midi-69)/12),delay,duration,volume,type,musicBus);
+        musicVoices.add(voice); voice.onended = () => musicVoices.delete(voice);
+      };
+      add(melody[i],.16,.12,'square');
+      if (i%2 === 0) { add(root,.28,.22,'triangle'); add(31,.08,.12,'sine'); }
+      if (i%8 === 0) [root+12,root+16,root+19].forEach(n => add(n,1.1,.055,'triangle'));
+      musicBeat++; musicNext += 60/148/2;
+    }
+  }
+  schedule(); musicTimer = setInterval(schedule,120);
+}
 $('sound').onclick = () => {
   sound = !sound; $('sound').textContent = `♪ おと ${sound ? 'ON' : 'OFF'}`;
   $('sound').setAttribute('aria-pressed',sound);
-  if (sound) audioReady(); else if (audio) audio.suspend().catch(() => {});
+  if (sound) {
+    audioReady();
+    if (!$('launch').hidden && $('launch-scene').classList.contains('flying') && !$('launch-scene').classList.contains('arrived')) startMusic();
+  } else { stopMusic(); if (audio) audio.suspend().catch(() => {}); }
 };
 document.querySelectorAll('.level').forEach(btn => btn.onclick = () => {
   level = Number(btn.dataset.level);
@@ -68,21 +102,36 @@ function renderHistory() {
   host.className = 'records';
   records.slice(0,20).forEach(r => {
     const row = document.createElement('div'); row.className = 'record';
-    const destination = Number.isFinite(r.height) ? ` · ${heightText(r.height)}` : '';
-    for (const value of [new Date(r.date).toLocaleDateString('ja-JP'),`LEVEL ${r.level} · ${r.count}もん`,format(r.duration),`${Math.round(r.score).toLocaleString()} pt${destination}`]) {
+    const distance = heightText(Number.isFinite(r.height) ? r.height : math.flight(r.score,r.count).height);
+    for (const value of [new Date(r.date).toLocaleDateString('ja-JP'),`LEVEL ${r.level} · ${r.count}もん`,format(r.duration),distance]) {
       const cell = document.createElement('span'); cell.textContent = value; row.append(cell);
     }
     host.append(row);
   });
 }
-function stopTimers() { clearTimeout(advance); clearInterval(tick); cancelAnimationFrame(frame); }
+function stopTimers() { clearTimeout(advance); clearInterval(tick); cancelAnimationFrame(frame); stopMusic(); }
 function start() {
-  stopTimers(); audioReady();
-  state = {level,count:Number($('count').value),done:0,streak:0,best:0,errors:0,score:0,fuel:0,start:performance.now(),qStart:performance.now(),q:null};
-  locked = false; show('play'); $('level-tag').textContent = `LEVEL ${level}`;
+  stopTimers(); audioReady(); activeFlight = null;
+  state = {level,count:Number($('count').value),done:0,streak:0,best:0,errors:0,score:0,fuel:0,start:null,qStart:null,q:null};
+  locked = true; show('play'); $('level-tag').textContent = `LEVEL ${level}`;
   $('fuel-station').classList.remove('pumping'); $('fuel-pop').textContent = '';
-  next(); tick = setInterval(() => $('timer').textContent = format(performance.now()-state.start),100);
-  $('timer').textContent = '0:00.0';
+  $('timer').textContent = '0:00.0'; $('feedback').textContent = '';
+  $('expression').textContent = ''; $('answer').textContent = '?'; $('question-number').textContent = `1 / ${state.count} もん`;
+  $('play').classList.add('preparing'); $('ready-overlay').hidden = false; $('ready-number').textContent = '3';
+  $('numpad').inert = true; meter();
+  const began = performance.now(); let last = -1;
+  function ready(now) {
+    const elapsed = now-began;
+    if (elapsed >= 3000) {
+      $('ready-overlay').hidden = true; $('play').classList.remove('preparing'); $('numpad').inert = false;
+      state.start = state.qStart = performance.now(); next(); tone('launch');
+      tick = setInterval(() => $('timer').textContent = format(performance.now()-state.start),100); return;
+    }
+    const phase = Math.floor(elapsed/1000);
+    if (phase !== last) { last = phase; $('ready-number').textContent = String(3-phase); tone('count'); }
+    frame = requestAnimationFrame(ready);
+  }
+  frame = requestAnimationFrame(ready);
 }
 function meter() {
   const b = math.bonus(state.streak), percent = Math.round(state.fuel/(state.count*15-7.5)*100);
@@ -96,7 +145,7 @@ function next() {
   state.q = math.question(state.level,state.q); input = ''; locked = false;
   $('card').className = 'flashcard'; $('expression').textContent = `${state.q.a} ${state.q.op} ${state.q.b} =`;
   $('question-number').textContent = `${state.done+1} / ${state.count} もん`;
-  $('answer').textContent = '?'; $('feedback').textContent = 'すうじを おしてね'; meter();
+  $('answer').textContent = '?'; $('feedback').textContent = ''; meter();
 }
 function key(k) {
   if (!state || $('play').hidden || locked) return;
@@ -134,15 +183,28 @@ function finish() {
   records.unshift(r); records = records.slice(0,100);
   try { localStorage.setItem(storageKey,JSON.stringify(records)); $('save-status').textContent = '✓ このブラウザーに きろくを ほぞんしたよ'; }
   catch { $('save-status').textContent = 'きろくを保存できませんでした。ブラウザーの保存設定を確認してください。'; }
-  $('result-score').textContent = `${r.score.toLocaleString()} pt`; $('result-time').textContent = format(r.duration);
+  $('result-time').textContent = format(r.duration);
   $('result-combo').textContent = `${r.best}もん`; $('result-errors').textContent = `${r.errors}かい`;
-  $('result-message').textContent = `LEVEL ${r.level} の ${r.count}もんを クリア！`;
-  $('result-destination').textContent = `${flight.stop.icon} ${flight.stop.name} に とうちゃく！`;
-  $('result-height').textContent = heightText(flight.height); $('result-fuel').textContent = `ためた ねんりょう ${r.fuel} L`;
+  $('result-message').textContent = `LEVEL ${r.level} · ${r.count}もん クリア！`;
   renderHistory(); launch(flight);
 }
+function finishFlight() {
+  if (!activeFlight) return;
+  cancelAnimationFrame(frame); stopMusic();
+  const target = activeFlight;
+  $('countdown').hidden = true; $('skip-launch').hidden = true;
+  $('launch-scene').className = `launch-scene flying zone-${Math.min(4,target.index)} arrived`;
+  $('flight-height').textContent = heightText(target.height); $('flight-label').textContent = 'とうたつ きょり';
+  $('flight-fuel').textContent = `ねんりょう ${state.fuel} L の パワー！`;
+  $('landmark-name').textContent = target.stop.name;
+  $('flight-planet').hidden = target.index < 3;
+  if (target.index >= 3) $('flight-planet').setAttribute('src',target.index >= 4 ? 'assets/mars.svg' : 'assets/moon.svg');
+  $('arrival-name').textContent = `${target.stop.name} まで とんだよ！`;
+  $('flight-arrival').hidden = false; tone('arrive');
+}
 function launch(target) {
-  show('launch'); flightStart = performance.now(); flightPhase = -1;
+  show('launch'); activeFlight = target; flightStart = performance.now(); flightPhase = -1; stopMusic();
+  $('skip-launch').hidden = false;
   $('launch-scene').className = 'launch-scene'; $('flight-arrival').hidden = true;
   $('flight-planet').hidden = true; $('countdown').hidden = false; $('countdown').textContent = '3';
   $('flight-height').textContent = '0 m'; $('flight-fuel').textContent = `ねんりょう ${state.fuel} L`;
@@ -153,12 +215,12 @@ function launch(target) {
       const phase = Math.floor(elapsed/1000);
       if (phase !== flightPhase) { flightPhase = phase; $('countdown').textContent = String(3-phase); tone('count'); }
     } else {
-      const travel = reduceMotion ? 1800 : 6500, p = Math.min(1,(elapsed-3000)/travel);
-      if (flightPhase < 3) { flightPhase = 3; $('countdown').hidden = true; tone('launch'); }
+      const travel = reduceMotion ? 1800 : 10000, p = Math.min(1,(elapsed-3000)/travel);
+      if (flightPhase < 3) { flightPhase = 3; $('countdown').hidden = true; tone('launch'); startMusic(); }
       const current = math.flight(target.ratio*state.count*100*p,state.count), zone = current.index;
       $('launch-scene').className = `launch-scene flying zone-${Math.min(4,zone)}`;
       $('flight-height').textContent = heightText(current.height);
-      $('flight-label').textContent = p === 1 ? 'フライト せいこう！' : 'ぐんぐん じょうしょうちゅう！';
+      $('flight-label').textContent = p < .2 ? 'はっしゃ！ フルパワー！' : p < .55 ? 'ぐんぐん じょうしょう！' : p < .85 ? 'ワープ！ うちゅうの かなたへ！' : 'どこまで とどくかな！？';
       $('flight-fuel').textContent = `のこり ねんりょう ${Math.max(0,Math.round(state.fuel*(1-p)))} L`;
       $('landmark-name').textContent = zone >= 1 ? current.stop.name : '';
       $('flight-planet').hidden = zone < 3;
@@ -166,25 +228,20 @@ function launch(target) {
         const src = zone >= 4 ? 'assets/mars.svg' : 'assets/moon.svg';
         if ($('flight-planet').getAttribute('src') !== src) $('flight-planet').setAttribute('src',src);
       }
-      if (p === 1) {
-        $('flight-height').textContent = heightText(target.height);
-        $('arrival-name').textContent = `${target.stop.name} まで とんだよ！`;
-        $('flight-arrival').hidden = false; $('launch-scene').classList.add('arrived'); tone('arrive');
-        advance = setTimeout(() => show('result'),2200); return;
-      }
+      if (p === 1) { finishFlight(); return; }
     }
     frame = requestAnimationFrame(animate);
   }
   frame = requestAnimationFrame(animate);
 }
-$('skip-launch').onclick = () => { stopTimers(); show('result'); };
+$('skip-launch').onclick = finishFlight;
 $('numpad').onclick = e => { const b = e.target.closest('button'); if (b) key(b.dataset.key); };
 document.addEventListener('keydown',e => {
   if ($('play').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = /^\d$/.test(e.key) ? e.key : ({Enter:'enter',Backspace:'back',Delete:'clear',Escape:'clear'})[e.key];
   if (k) { e.preventDefault(); if (!e.repeat) key(k); }
 });
-$('start').onclick = start; $('again').onclick = start; $('back-home').onclick = () => show('home');
+$('start').onclick = start; $('again').onclick = start; $('back-home').onclick = () => { stopTimers(); show('home'); };
 $('quit').onclick = () => {
   if (confirm('れんしゅうを おわりにする？ とちゅうの きろくは ほぞんされないよ。')) { stopTimers(); state = null; show('home'); }
 };

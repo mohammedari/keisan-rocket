@@ -23,8 +23,8 @@ for (let s=0;s<1600;s++) { const f=m.flight(s,10);assert(f.height>=last);last=f.
 const vm=require('node:vm'),fs=require('node:fs');
 function harness() {
   const elements={},saved={};let pending,raf,now=1000;
-  function element() { return {hidden:false,value:'10',textContent:'',style:{},classList:{toggle(){},add(){},remove(){}},getAttribute(){return null;},setAttribute(){},replaceChildren(){},append(){}}; }
-  const context=vm.createContext({window:{RocketMath:m,scrollTo(){}},document:{getElementById(id){return elements[id]??=element();},querySelectorAll(){return [];},addEventListener(){},createElement:element},localStorage:{getItem:k=>saved[k]||null,setItem:(k,v)=>saved[k]=v},performance:{now:()=>now},requestAnimationFrame:fn=>{raf=fn;return 1;},cancelAnimationFrame(){raf=null;},setInterval:()=>1,clearInterval(){},setTimeout:fn=>{pending=fn;return 1;},clearTimeout(){pending=null;},confirm:()=>true,console});
+  function element() { const e={hidden:false,value:'10',textContent:'',style:{},className:'',getAttribute(){return null;},setAttribute(){},replaceChildren(){},append(){}};e.classList={toggle(){},add(n){e.className+=' '+n;},remove(n){e.className=e.className.split(' ').filter(x=>x!==n).join(' ');},contains(n){return e.className.split(' ').includes(n);}};return e; }
+  const context=vm.createContext({window:{RocketMath:m,scrollTo(){}},document:{body:{dataset:{}},getElementById(id){return elements[id]??=element();},querySelectorAll(){return [];},addEventListener(){},createElement:element},localStorage:{getItem:k=>saved[k]||null,setItem:(k,v)=>saved[k]=v},performance:{now:()=>now},requestAnimationFrame:fn=>{raf=fn;return 1;},cancelAnimationFrame(){raf=null;},setInterval:()=>1,clearInterval(){},setTimeout:fn=>{pending=fn;return 1;},clearTimeout(){pending=null;},confirm:()=>true,console});
   vm.runInContext(fs.readFileSync('app.js','utf8'),context);
   const run = code=>vm.runInContext(code,context);
   return {elements,saved,run,delay(){const fn=pending;pending=null;fn();},step(ms){now+=ms;const fn=raf;raf=null;fn(now);},time(ms){now+=ms;}};
@@ -32,6 +32,8 @@ function harness() {
 for (const count of [5,10,20]) for (const level of [1,2,3]) {
   const h=harness();h.run(`$("count").value="${count}";sound=false;level=${level};start();`);
   assert.equal(h.elements.footer.hidden,true);
+  assert.equal(h.run('state.start'),null);h.run('key("1");key("enter")');assert.equal(h.run('input'),'');
+  h.step(0);assert.equal(h.elements['ready-number'].textContent,'3');h.step(1000);assert.equal(h.elements['ready-number'].textContent,'2');h.step(1000);assert.equal(h.elements['ready-number'].textContent,'1');h.step(1000);assert.equal(h.elements['ready-overlay'].hidden,true);assert.equal(h.run('state.start'),4000);
   h.run('input=String((state.q.answer+1)%100);submit();');const original=h.run('state.q');h.delay();
   assert.equal(h.run('state.q'),original);assert.equal(h.run('state.fuel'),0);
   for(let i=0;i<count;i++) {
@@ -48,13 +50,20 @@ for (const count of [5,10,20]) for (const level of [1,2,3]) {
   h.step(1000);assert.equal(h.elements.countdown.textContent,'2');
   h.step(1000);assert.equal(h.elements.countdown.textContent,'1');
   h.step(1000);assert.equal(h.elements.countdown.hidden,true);
-  h.step(6500);assert.equal(h.elements['flight-arrival'].hidden,false);h.delay();
-  assert.equal(h.elements.result.hidden,false);assert.equal(h.elements.footer.hidden,false);
-  h.run('start()');assert.equal(h.run('state.fuel'),0);assert.equal(h.elements.result.hidden,true);
+  h.step(10000);assert.equal(h.elements['flight-arrival'].hidden,false);
+  assert.equal(h.elements.launch.hidden,false);assert.equal(h.elements.footer.hidden,true);assert.equal(h.elements['skip-launch'].hidden,true);
+  h.run('start()');assert.equal(h.run('state.fuel'),0);assert.equal(h.elements.launch.hidden,true);
 }
-const h=harness();h.run('sound=false;start();');h.run('input=String(state.q.answer);submit();');h.delay();h.run('input=String(state.q.answer);submit();');h.delay();assert.equal(h.run('state.fuel'),22.5);h.run('input=String((state.q.answer+1)%100);submit();');h.delay();assert.equal(h.run('state.fuel'),22.5);assert.equal(h.run('state.streak'),0);
+const h=harness();h.run('sound=false;start();');h.step(3000);h.run('input=String(state.q.answer);submit();');h.delay();h.run('input=String(state.q.answer);submit();');h.delay();assert.equal(h.run('state.fuel'),22.5);h.run('input=String((state.q.answer+1)%100);submit();');h.delay();assert.equal(h.run('state.fuel'),22.5);assert.equal(h.run('state.streak'),0);
 console.log('PASS: question constraints, 2/3 streak bonuses, fuel retention, height mapping, all 9 count/level sessions, retry, countdown, launch, records and restart');
 
 
 const audioTest=harness();audioTest.run("let notes=[];audioReady=()=>({});note=(...args)=>notes.push(args);state={streak:1};tone();");assert.equal(audioTest.run('notes.length'),2);audioTest.run('notes=[];state.streak=2;tone()');assert.equal(audioTest.run('notes.length'),8);audioTest.run('notes=[];state.streak=3;tone()');assert.equal(audioTest.run('notes.length'),15);audioTest.run('notes=[];state.streak=4;tone()');assert.equal(audioTest.run('notes.length'),15);
-const skip=harness();skip.run('sound=false;start();');for(let i=0;i<10;i++){skip.time(1000);skip.run('input=String(state.q.answer);submit()');skip.delay();}skip.run('$("skip-launch").onclick()');assert.equal(skip.elements.result.hidden,false);skip.run('start()');assert.equal(skip.elements.play.hidden,false);console.log('PASS: distinct 1/2/3 streak sound patterns and launch skip');
+const skip=harness();skip.run('sound=false;start();');skip.step(3000);for(let i=0;i<10;i++){skip.time(1000);skip.run('input=String(state.q.answer);submit()');skip.delay();}skip.run('$("skip-launch").onclick()');assert.equal(skip.elements.launch.hidden,false);assert.equal(skip.elements['flight-arrival'].hidden,false);skip.run('start()');assert.equal(skip.elements.play.hidden,false);console.log('PASS: distinct 1/2/3 streak sound patterns and launch skip');
+
+const music=harness();music.run(`
+let played=0,stopped=0,disconnected=0;
+const fake={currentTime:0,destination:{},createGain:()=>({gain:{value:0,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},disconnect(){disconnected++}}),createOscillator:()=>({frequency:{setValueAtTime(){}},connect(){},start(){played++},stop(){stopped++}})};
+audioReady=()=>fake;startMusic();
+`);assert(music.run('played')>3);assert(music.run('musicVoices.size')>0);music.run('stopMusic()');assert.equal(music.run('musicVoices.size'),0);assert.equal(music.run('musicTimer'),null);assert.equal(music.run('disconnected'),1);
+const source=fs.readFileSync('index.html','utf8');assert(!source.includes('id="result"'));assert(!source.includes('result-score'));assert(!source.includes('ねんりょうを ためよう'));assert(!source.includes('こたえは いくつ'));assert(!source.includes('すうじを おしてね'));assert(source.includes('ready-overlay'));console.log('PASS: start countdown blocks input/time, results remain on flight screen, BGM starts/stops, removed prompts and points');
