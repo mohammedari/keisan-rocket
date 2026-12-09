@@ -193,17 +193,22 @@ function finish() {
   $('result-message').textContent = `LEVEL ${r.level} · ${r.count}もん クリア！`;
   renderHistory(); launch(flight);
 }
+function updateLandmark(stop) {
+  $('flight-planet').hidden = !stop.asset;
+  if (stop.asset && $('flight-planet').getAttribute('src') !== stop.asset) $('flight-planet').setAttribute('src',stop.asset);
+  $('landmark-name').textContent = stop.asset ? stop.name : '';
+}
 function finishFlight() {
   if (!activeFlight) return;
   cancelAnimationFrame(frame); stopMusic();
   const target = activeFlight;
   $('countdown').hidden = true; $('skip-launch').hidden = true;
-  $('launch-scene').className = `launch-scene flying zone-${Math.min(4,target.index)} arrived`;
+  $('launch-scene').className = `launch-scene flying zone-${target.stop.zone} arrived`;
   $('flight-height').textContent = heightText(target.height); $('flight-label').textContent = 'とうたつ きょり';
   $('flight-fuel').textContent = `ねんりょう ${state.fuel} L の パワー！`;
-  $('landmark-name').textContent = target.stop.name;
-  $('flight-planet').hidden = target.index < 3;
-  if (target.index >= 3) $('flight-planet').setAttribute('src',target.index >= 4 ? 'assets/mars.svg' : 'assets/moon.svg');
+  updateLandmark(target.stop);
+  $('mission-badge').textContent = `とうたつ ${Math.max(0,target.index+1)} / ${math.stops.length}`;
+  $('next-destination').textContent = target.index < math.stops.length-1 ? `つぎは ${math.stops[target.index+1].name} を めざそう！` : '10この もくひょうを コンプリート！';
   $('arrival-name').textContent = `${target.stop.name} まで とんだよ！`;
   $('flight-arrival').hidden = false; tone('arrive');
 }
@@ -222,17 +227,12 @@ function launch(target) {
     } else {
       const travel = reduceMotion ? 1800 : 10000, p = Math.min(1,(elapsed-3000)/travel);
       if (flightPhase < 3) { flightPhase = 3; $('countdown').hidden = true; tone('launch'); startMusic(); }
-      const current = math.flight(target.ratio*state.count*100*p,state.count), zone = current.index;
-      $('launch-scene').className = `launch-scene flying zone-${Math.min(4,zone)}`;
+      const current = math.flight(target.ratio*state.count*100*p,state.count), zone = current.stop.zone;
+      $('launch-scene').className = `launch-scene flying zone-${zone}`;
       $('flight-height').textContent = heightText(current.height);
       $('flight-label').textContent = p < .2 ? 'はっしゃ！ フルパワー！' : p < .55 ? 'ぐんぐん じょうしょう！' : p < .85 ? 'ワープ！ うちゅうの かなたへ！' : 'どこまで とどくかな！？';
       $('flight-fuel').textContent = `のこり ねんりょう ${Math.max(0,Math.round(state.fuel*(1-p)))} L`;
-      $('landmark-name').textContent = zone >= 1 ? current.stop.name : '';
-      $('flight-planet').hidden = zone < 3;
-      if (zone >= 3) {
-        const src = zone >= 4 ? 'assets/mars.svg' : 'assets/moon.svg';
-        if ($('flight-planet').getAttribute('src') !== src) $('flight-planet').setAttribute('src',src);
-      }
+      updateLandmark(current.stop);
       if (p === 1) { finishFlight(); return; }
     }
     frame = requestAnimationFrame(animate);

@@ -17,9 +17,9 @@ assert.equal(m.bonus(0),1); assert.equal(m.bonus(1),1);
 assert.equal(m.bonus(2),1.25); assert.equal(m.bonus(3),1.5); assert.equal(m.bonus(20),1.5);
 assert(m.points(1,1)>m.points(5,1));
 for (const count of [5,10,20]) {
-  assert.equal(m.flight(count*100*.5,count).index,2);
-  assert.equal(m.flight(count*100*.85,count).index,3);
-  assert.equal(m.flight(count*100*1.15,count).index,4);
+  assert.equal(m.flight(count*100*.5,count).index,6);
+  assert.equal(m.flight(count*100*.85,count).index,8);
+  assert.equal(m.flight(count*100*1.15,count).index,9);
 }
 let last = -1;
 for (let s=0;s<1600;s++) { const f=m.flight(s,10);assert(f.height>=last);last=f.height; }
@@ -73,3 +73,7 @@ const source=fs.readFileSync('index.html','utf8');assert(!source.includes('id="r
 
 assert.equal(m.pools[1].length,90);assert.equal(m.pools[2].length,99);assert(m.pools[1].some(q=>q.a===9&&q.b===9&&q.answer===18));assert(m.pools[2].some(q=>q.a===18&&q.b===9&&q.answer===9));assert(m.pools[2].some(q=>q.a===14&&q.b===8&&q.answer===6));
 const sample={date:1,score:100,duration:1000,count:5};const legacy=harness([1,2,3].map(level=>({...sample,level})));assert.deepEqual(JSON.parse(legacy.saved['keisan-rocket-records-v1']).map(r=>r.level),[3,4,5]);const reloaded=harness(JSON.parse(legacy.saved['keisan-rocket-records-v1']));assert.deepEqual(JSON.parse(reloaded.run('JSON.stringify(records.map(r=>r.level))')),[3,4,5]);const current=harness([1,2,3,4,5].map(level=>({...sample,level,levelVersion:2})));assert.deepEqual(JSON.parse(current.run('JSON.stringify(records.map(r=>r.level))')),[1,2,3,4,5]);console.log('PASS: beginner question coverage and idempotent legacy level migration');
+
+assert.equal(m.stops.length,10);assert.equal(m.stops.at(-1).ratio,1.15);assert.equal(m.stops.at(-1).name,'かせい');assert.equal(m.flight(0,10).index,-1);assert.equal(m.flight(1500,10).height,78000000);
+for(let i=0;i<m.stops.length;i++){const stop=m.stops[i];assert(fs.existsSync(stop.asset));for(const count of [5,10,20]){const boundary=stop.ratio*count*100;const exact=m.flight(boundary,count);assert.equal(exact.index,i);assert.equal(exact.height,stop.height);assert.equal(m.flight(boundary-.00001,count).index,i-1);}if(i>0){assert(stop.ratio>m.stops[i-1].ratio);assert(stop.height>m.stops[i-1].height);}}
+const visual=harness();visual.run('sound=false;start()');visual.step(3000);for(let i=0;i<10;i++){visual.run(`activeFlight=math.flight(${m.stops[i].ratio}*1000,10);finishFlight()`);assert.equal(visual.elements['landmark-name'].textContent,m.stops[i].name);assert.equal(visual.elements['mission-badge'].textContent,`とうたつ ${i+1} / 10`);assert.equal(visual.elements['flight-planet'].hidden,false);assert(visual.elements['launch-scene'].className.includes(`zone-${m.stops[i].zone}`));}console.log('PASS: all ten destinations, threshold boundaries, stage art, result ranks and unchanged Mars difficulty');
