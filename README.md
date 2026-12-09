@@ -2,13 +2,17 @@
 
 小学1年生向けの計算フラッシュカード。HTML/CSS/JavaScriptだけで動作し、ビルド・API・サーバー・アカウントは不要です。
 
+公開URL: https://keisan-rocket.pages.dev
+
+Cloudflare Pages の Direct Upload で公開済みです。GitHubへのpushによる自動デプロイは未設定です。
+
 ## 起動
 
 このフォルダーで `python -m http.server 8080` を実行し、`http://localhost:8080` を開きます。`index.html` を直接開いても遊べますが、記録保存の安定した動作にはHTTP配信を推奨します。
 
 ## Cloudflare Pages への配置
 
-Cloudflare Pages の Direct Upload で、このフォルダー内の `index.html`、`style.css`、`engine.js`、`app.js`、`_headers` をアップロードしてください。ビルドコマンドは不要です。Git連携を使う場合もフレームワークなし・ビルドなし・出力ディレクトリーはリポジトリーのルートです。Cloudflare側のアカウント操作・公開は未実施です。
+Cloudflare Pages の `keisan-rocket` プロジェクトに、Direct Uploadで `index.html`、`style.css`、`engine.js`、`app.js`、`_headers` をアップロードします。ビルドコマンドは不要です。ソース管理用ファイルやテストは配信に含めません。
 
 ## 問題とスコア
 
