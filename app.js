@@ -183,8 +183,8 @@ function submit() {
 }
 function finish() {
   clearInterval(tick);
-  const flight = math.flight(state.score,state.count);
-  const r = {date:Date.now(),levelVersion:2,level:state.level,count:state.count,duration:state.duration,score:Math.round(state.score),best:state.best,errors:state.errors,fuel:state.fuel,height:Math.round(flight.height*1000)/1000};
+  const flight = math.evaluateFlight(state);
+  const r = {date:Date.now(),levelVersion:2,distanceVersion:2,level:state.level,count:state.count,duration:state.duration,score:Math.round(state.score),best:state.best,errors:state.errors,fuel:state.fuel,height:Math.round(flight.height*1000)/1000};
   records.unshift(r); records = records.slice(0,100);
   try { localStorage.setItem(storageKey,JSON.stringify(records)); $('save-status').textContent = '✓ このブラウザーに きろくを ほぞんしたよ'; }
   catch { $('save-status').textContent = 'きろくを保存できませんでした。ブラウザーの保存設定を確認してください。'; }

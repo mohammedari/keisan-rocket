@@ -77,3 +77,30 @@ const sample={date:1,score:100,duration:1000,count:5};const legacy=harness([1,2,
 assert.equal(m.stops.length,10);assert.equal(m.stops.at(-1).ratio,1.15);assert.equal(m.stops.at(-1).name,'かせい');assert.equal(m.flight(0,10).index,-1);assert.equal(m.flight(1500,10).height,78000000);
 for(let i=0;i<m.stops.length;i++){const stop=m.stops[i];assert(fs.existsSync(stop.asset));for(const count of [5,10,20]){const boundary=stop.ratio*count*100;const exact=m.flight(boundary,count);assert.equal(exact.index,i);assert.equal(exact.height,stop.height);assert.equal(m.flight(boundary-.00001,count).index,i-1);}if(i>0){assert(stop.ratio>m.stops[i-1].ratio);assert(stop.height>m.stops[i-1].height);}}
 const visual=harness();visual.run('sound=false;start()');visual.step(3000);for(let i=0;i<10;i++){visual.run(`activeFlight=math.flight(${m.stops[i].ratio}*1000,10);finishFlight()`);assert.equal(visual.elements['landmark-name'].textContent,m.stops[i].name);assert.equal(visual.elements['mission-badge'].textContent,`とうたつ ${i+1} / 10`);assert.equal(visual.elements['flight-planet'].hidden,false);assert(visual.elements['launch-scene'].className.includes(`zone-${m.stops[i].zone}`));}console.log('PASS: all ten destinations, threshold boundaries, stage art, result ranks and unchanged Mars difficulty');
+// Balance regression: the reference round must land at the tower regardless of
+// which of its five questions had the three errors.
+function referenceRound(errorsByQuestion,totalSeconds=20){
+ const count=errorsByQuestion.length,seconds=(totalSeconds-.7*(count-1))/count;
+ let streak=0,fuel=0,score=0;
+ for(const errors of errorsByQuestion){if(errors)streak=0;streak++;const bonus=m.bonus(streak);fuel+=10*bonus;score+=m.points(seconds,bonus);}
+ return {score,count,duration:totalSeconds*1000,errors:errorsByQuestion.reduce((a,b)=>a+b,0),fuel};
+}
+let placements=0;
+function distributeErrors(prefix,remaining){
+ if(prefix.length===4){const round=referenceRound([...prefix,remaining]);assert.equal(m.evaluateFlight(round).stop.name,'タワーの うえ');placements++;return;}
+ for(let e=0;e<=remaining;e++)distributeErrors([...prefix,e],remaining-e);
+}
+distributeErrors([],3);assert.equal(placements,35);
+const cleanExpected=[[7,9],[9,8],[12,7],[15,6],[18,5],[20,4],[25,3],[30,2],[40,1],[60,0]];
+for(const [seconds,index] of cleanExpected)assert.equal(m.evaluateFlight(referenceRound([0,0,0,0,0],seconds)).index,index);
+for(const count of [5,10,20]){
+ const ratio=3.44,total=(ratio*count+.7*(count-1))*1000;
+ assert.equal(m.evaluateFlight({score:count*70,count,duration:total,errors:count*3/5,fuel:count*12}).index,2);
+ for(const score of [count*114.99,count*115,count*140]){const r=m.evaluateFlight({score,count,duration:count*1000,errors:0,fuel:count*13});assert.equal(r.index===9,score>=count*115);}
+ let previous=Infinity;
+ for(let errors=0;errors<20;errors++){const result=m.evaluateFlight({score:0,count,duration:20000,errors,fuel:count*12});assert(result.height<=previous);previous=result.height;}
+ previous=Infinity;
+ for(let seconds=3;seconds<=120;seconds++){const result=m.evaluateFlight({score:0,count,duration:seconds*1000,errors:0,fuel:count*12});assert(result.height<=previous);previous=result.height;}
+}
+console.log('PASS: 20s/3-error reference in all 35 placements, ten performance bands, count normalization, monotonic penalties and original Mars eligibility');
+const balanced=harness();balanced.run(`sound=false;state=${JSON.stringify({...referenceRound([1,1,1,0,0]),level:1,best:3})};finish()`);const balancedRecord=JSON.parse(balanced.saved['keisan-rocket-records-v1'])[0];assert.equal(balancedRecord.distanceVersion,2);assert.equal(balancedRecord.height,Math.round(m.evaluateFlight(referenceRound([1,1,1,0,0])).height*1000)/1000);balanced.run('finishFlight()');assert(balanced.elements['arrival-name'].textContent.includes('タワー'));assert(balanced.elements['mission-badge'].textContent.includes('3 / 10'));console.log('PASS: balanced distance is used in the actual session result and saved record');

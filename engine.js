@@ -27,5 +27,28 @@
   const t=to.ratio===from.ratio?0:(ratio-from.ratio)/(to.ratio-from.ratio);
   return {height:from.height+(to.height-from.height)*t,stop:from,index,ratio};
  }
- root.RocketMath={pools,stops,flight,bonus:streak=>streak>=3?1.5:streak===2?1.25:1,points:(seconds,bonus)=>100*bonus*5/(seconds+5),question(level,previous){const pool=pools[level];let q;do{q=pool[Math.floor(Math.random()*pool.length)];}while(q===previous);return q;}};
+ function evaluateFlight({score,count,duration,errors,fuel}){
+  // Keep Mars eligibility exactly as before; spread all lower results by pace.
+  if(score>=count*115)return flight(count*115,count);
+  const seconds=Math.max(0,duration/1000-.7*(count-1));
+  const comboBoost=1+.15*Math.max(0,Math.min(.5,fuel/(count*10)-1));
+  const pace=(seconds+2*errors)/count/comboBoost;
+  const perfectBonus=1.5-.75/count;
+  const perfectBoost=1+.15*(perfectBonus-1);
+  const marsPace=5*(perfectBonus/1.15-1)/perfectBoost;
+  // Seconds per question (after animation, mistake penalty and modest combo boost).
+  const limits=[30,10,6,4.3,3.6,2.9,2.4,2,1.6,marsPace];
+  let ratio=stops[0].ratio;
+  for(let i=1;i<limits.length;i++){
+   if(pace<=limits[i]){ratio=stops[i].ratio;continue;}
+   if(pace<limits[i-1]){
+    const t=(limits[i-1]-pace)/(limits[i-1]-limits[i]);
+    ratio=stops[i-1].ratio+(stops[i].ratio-stops[i-1].ratio)*t;
+   }
+   break;
+  }
+  // A very fast, uneven or error-prone round still needs the original Mars gate.
+  return flight(Math.min(ratio,1.15-1e-9)*count*100,count);
+ }
+ root.RocketMath={pools,stops,flight,evaluateFlight,bonus:streak=>streak>=3?1.5:streak===2?1.25:1,points:(seconds,bonus)=>100*bonus*5/(seconds+5),question(level,previous){const pool=pools[level];let q;do{q=pool[Math.floor(Math.random()*pool.length)];}while(q===previous);return q;}};
 })(typeof module!=='undefined'?module.exports:window);
