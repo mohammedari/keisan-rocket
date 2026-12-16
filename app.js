@@ -108,7 +108,8 @@ function recordFlight(record) {
   // Save the actual destination for new rounds; older rounds retain their stored
   // distance rather than being rescored with the current difficulty settings.
   if (typeof record.destination === 'string' && record.destination.trim()) destination = record.destination;
-  return {height,destination};
+  const asset = math.stops.find(stop => stop.name === destination)?.asset || 'assets/rocket.svg';
+  return {height,destination,asset};
 }
 function renderHistory() {
   const host = $('history'); host.replaceChildren();
@@ -124,7 +125,8 @@ function renderHistory() {
     const reached = document.createElement('div'); reached.className = 'record-flight';
     const destination = document.createElement('span'); destination.className = 'record-destination'; destination.textContent = flight.destination;
     const distance = document.createElement('span'); distance.className = 'record-distance'; distance.textContent = heightText(flight.height);
-    reached.append(destination,distance); row.append(reached);
+    const icon = document.createElement('img'); icon.className = 'record-icon'; icon.src = flight.asset; icon.alt = ''; icon.width = 44; icon.height = 44;
+    reached.append(destination,distance,icon); row.append(reached);
     host.append(row);
   });
 }
