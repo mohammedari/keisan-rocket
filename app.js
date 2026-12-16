@@ -101,16 +101,30 @@ document.querySelectorAll('.level').forEach(btn => btn.onclick = () => {
     b.classList.toggle('selected',b===btn); b.setAttribute('aria-pressed',b===btn);
   });
 });
+function recordFlight(record) {
+  const height = Number.isFinite(record.height) ? Math.max(0,record.height) : math.flight(record.score,record.count).height;
+  let destination = 'はっしゃだい';
+  for (const stop of math.stops) if (height >= stop.height) destination = stop.name;
+  // Save the actual destination for new rounds; older rounds retain their stored
+  // distance rather than being rescored with the current difficulty settings.
+  if (typeof record.destination === 'string' && record.destination.trim()) destination = record.destination;
+  return {height,destination};
+}
 function renderHistory() {
   const host = $('history'); host.replaceChildren();
   if (!records.length) { host.className = 'empty-history'; host.textContent = 'まだ きろくは ないよ。さいしょの フライトに でかけよう！'; return; }
   host.className = 'records';
   records.slice(0,20).forEach(r => {
     const row = document.createElement('div'); row.className = 'record';
-    const distance = heightText(Number.isFinite(r.height) ? r.height : math.flight(r.score,r.count).height);
-    for (const value of [new Date(r.date).toLocaleDateString('ja-JP'),`LEVEL ${r.level} · ${r.count}もん`,format(r.duration),distance]) {
-      const cell = document.createElement('span'); cell.textContent = value; row.append(cell);
+    const flight = recordFlight(r);
+    const fields = [['record-date',new Date(r.date).toLocaleDateString('ja-JP')],['record-level',`LEVEL ${r.level} · ${r.count}もん`],['record-time',format(r.duration)]];
+    for (const [className,value] of fields) {
+      const cell = document.createElement('span'); cell.className = className; cell.textContent = value; row.append(cell);
     }
+    const reached = document.createElement('div'); reached.className = 'record-flight';
+    const destination = document.createElement('span'); destination.className = 'record-destination'; destination.textContent = flight.destination;
+    const distance = document.createElement('span'); distance.className = 'record-distance'; distance.textContent = heightText(flight.height);
+    reached.append(destination,distance); row.append(reached);
     host.append(row);
   });
 }
@@ -184,7 +198,7 @@ function submit() {
 function finish() {
   clearInterval(tick);
   const flight = math.evaluateFlight(state);
-  const r = {date:Date.now(),levelVersion:2,distanceVersion:2,level:state.level,count:state.count,duration:state.duration,score:Math.round(state.score),best:state.best,errors:state.errors,fuel:state.fuel,height:Math.round(flight.height*1000)/1000};
+  const r = {date:Date.now(),levelVersion:2,distanceVersion:2,level:state.level,count:state.count,duration:state.duration,score:Math.round(state.score),best:state.best,errors:state.errors,fuel:state.fuel,height:Math.round(flight.height*1000)/1000,destination:flight.stop.name};
   records.unshift(r); records = records.slice(0,100);
   try { localStorage.setItem(storageKey,JSON.stringify(records)); $('save-status').textContent = '✓ このブラウザーに きろくを ほぞんしたよ'; }
   catch { $('save-status').textContent = 'きろくを保存できませんでした。ブラウザーの保存設定を確認してください。'; }
