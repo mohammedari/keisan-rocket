@@ -4,7 +4,7 @@
 
 公開URL: https://keisan-rocket.pages.dev
 
-Cloudflare Pages の Direct Upload で公開済みです。GitHubへのpushによる自動デプロイは未設定です。
+Cloudflare Pages の Direct Upload で公開しています。GitHub Actionsにより、mainへのマージ・push時にテストを実行し、合格した変更を自動デプロイします。
 
 ## 起動
 
@@ -13,6 +13,10 @@ Cloudflare Pages の Direct Upload で公開済みです。GitHubへのpushに�
 ## Cloudflare Pages への配置
 
 Cloudflare Pages の `keisan-rocket` プロジェクトに、Direct Uploadで `index.html`、`style.css`、`engine.js`、`app.js`、`_headers`、`assets/` 内のSVG素材 をアップロードします。ビルドコマンドは不要です。ソース管理用ファイルやテストは配信に含めません。
+
+自動デプロイの定義は `.github/workflows/deploy.yml`、アップロード処理は `scripts/deploy-pages.mjs` です。外部パッケージは不要で、Node.js 24で実行します。Pull Requestでは検証のみを行い、mainへのpush（マージを含む）とmainからの手動実行で本番公開します。
+
+GitHubのSettings → Secrets and variables → Actionsに、`CLOUDFLARE_ACCOUNT_ID` と `CLOUDFLARE_API_TOKEN` を登録します。トークンは対象アカウントのCloudflare Pages編集権限だけを付与します。秘密値はリポジトリに保存しません。`node scripts/deploy-pages.mjs --dry-run` で認証なしに公開ファイルを検証できます。
 
 ## 問題と飛行距離
 
